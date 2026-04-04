@@ -14,6 +14,10 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
   const [eretzIrRooms, setEretzIrRooms] = useState<any[]>([]);
   const [drawAndGuessRooms, setDrawAndGuessRooms] = useState<any[]>([]);
   const [tictactoeRooms, setTictactoeRooms] = useState<any[]>([]);
+  const [reactionRooms, setReactionRooms] = useState<any[]>([]);
+  const [airHockeyRooms, setAirHockeyRooms] = useState<any[]>([]);
+  const [tugOfWarRooms, setTugOfWarRooms] = useState<any[]>([]);
+  const [checkersRooms, setCheckersRooms] = useState<any[]>([]);
 
   useEffect(() => {
     const unsubTrivia = onValue(ref(db, 'trivia/rooms'), snap => {
@@ -41,12 +45,36 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
       setTictactoeRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
     });
 
+    const unsubReaction = onValue(ref(db, 'reaction/rooms'), snap => {
+      const data = snap.val();
+      setReactionRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
+    });
+
+    const unsubAirHockey = onValue(ref(db, 'airHockey/rooms'), snap => {
+      const data = snap.val();
+      setAirHockeyRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
+    });
+
+    const unsubTugOfWar = onValue(ref(db, 'tugOfWar/rooms'), snap => {
+      const data = snap.val();
+      setTugOfWarRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
+    });
+
+    const unsubCheckers = onValue(ref(db, 'checkers/rooms'), snap => {
+      const data = snap.val();
+      setCheckersRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
+    });
+
     return () => {
       unsubTrivia();
       unsubMemory();
       unsubEretzIr();
       unsubDrawAndGuess();
       unsubTictactoe();
+      unsubReaction();
+      unsubAirHockey();
+      unsubTugOfWar();
+      unsubCheckers();
     };
   }, [currentUser]);
 
@@ -58,23 +86,23 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
     if (rooms.length === 0) return null;
 
     return (
-      <div className="mb-8 bg-white p-6 rounded-3xl shadow-sm border border-slate-100">
-        <h3 className="text-2xl font-black text-slate-800 mb-4 flex items-center gap-3">
-          <span className="text-3xl">{icon}</span> {title} ({rooms.length})
+      <div className="mb-8 bg-white p-6 rounded-3xl border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,0.8)]">
+        <h3 className="text-2xl font-black text-black mb-4 flex items-center gap-3">
+          <span className="text-3xl drop-shadow-[2px_2px_0px_rgba(0,0,0,0.3)]">{icon}</span> {title} ({rooms.length})
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {rooms.map((room: any) => (
-            <div key={room.id} className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex justify-between items-center">
+            <div key={room.id} className="bg-[#fde68a] p-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex justify-between items-center">
               <div>
-                <p className="font-bold text-slate-700">חדר: {room.id}</p>
-                <p className="text-sm text-slate-500">מארח: {room.hostName || room.hostId}</p>
-                <p className="text-sm text-slate-500">סטטוס: {room.status}</p>
-                <p className="text-sm text-slate-500">שחקנים: {room.players ? Object.keys(room.players).length : 0}</p>
+                <p className="font-black text-black text-lg">חדר: {room.id}</p>
+                <p className="text-sm font-bold text-black/70">מארח: {room.hostName || room.hostId}</p>
+                <p className="text-sm font-bold text-black/70">סטטוס: {room.status}</p>
+                <p className="text-sm font-bold text-black/70">שחקנים: {room.players ? Object.keys(room.players).length : 0}</p>
               </div>
               <div className="flex gap-2">
                 <button 
                   onClick={() => onJoinRoom(gamePath, room.id)}
-                  className="bg-indigo-100 text-indigo-600 hover:bg-indigo-200 px-4 py-2 rounded-xl flex items-center justify-center transition-colors font-bold"
+                  className="bg-white text-black hover:bg-slate-100 px-4 py-2 rounded-xl flex items-center justify-center transition-transform hover:-translate-y-1 font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]"
                   title="הצטרף לחדר"
                 >
                   הצטרף
@@ -82,7 +110,7 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
                 {currentUser.name === 'אבא' && (
                   <button 
                     onClick={() => deleteRoom(gamePath, room.id)}
-                    className="bg-rose-100 text-rose-600 hover:bg-rose-200 w-10 h-10 rounded-xl flex items-center justify-center transition-colors"
+                    className="bg-[#fca5a5] text-black hover:bg-rose-400 w-10 h-10 rounded-xl flex items-center justify-center transition-transform hover:-translate-y-1 border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]"
                     title="מחק חדר"
                   >
                     <i className="fa-solid fa-trash"></i>
@@ -96,25 +124,27 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
     );
   };
 
-  const totalRooms = triviaRooms.length + memoryRooms.length + eretzIrRooms.length + drawAndGuessRooms.length + tictactoeRooms.length;
+  const totalRooms = triviaRooms.length + memoryRooms.length + eretzIrRooms.length + drawAndGuessRooms.length + tictactoeRooms.length + reactionRooms.length + airHockeyRooms.length + tugOfWarRooms.length + checkersRooms.length;
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 md:p-12 text-right" dir="rtl">
-      <header className="flex justify-between items-center mb-12 max-w-6xl mx-auto">
-        <button onClick={onBack} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
-          <i className="fa-solid fa-arrow-right"></i> חזור
+    <div className="min-h-screen bg-[#aadef0] p-4 md:p-8 text-right flex flex-col" dir="rtl">
+      <header className="flex justify-between items-center mb-8 max-w-6xl mx-auto w-full bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+        <button onClick={onBack} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
+          <i className="fa-solid fa-arrow-right"></i>
+          <span className="hidden sm:inline">חזור</span>
         </button>
-        <h2 className="text-3xl md:text-5xl font-black text-slate-900 flex items-center gap-4">
-          <i className="fa-solid fa-gamepad text-indigo-600"></i>
+        <h2 className="text-2xl md:text-4xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)] flex items-center gap-3">
+          <i className="fa-solid fa-gamepad"></i>
           לובי חדרים פעילים
         </h2>
+        <div className="w-20"></div>
       </header>
 
-      <main className="max-w-6xl mx-auto">
+      <main className="max-w-6xl mx-auto w-full">
         {totalRooms === 0 ? (
-          <div className="text-center p-12 bg-white rounded-3xl shadow-sm border border-slate-100">
-            <div className="text-6xl mb-4">✨</div>
-            <h3 className="text-2xl font-bold text-slate-600">אין חדרים פעילים כרגע</h3>
+          <div className="text-center p-12 bg-white rounded-3xl border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,0.8)]">
+            <div className="text-6xl mb-4 drop-shadow-[2px_2px_0px_rgba(0,0,0,0.3)]">✨</div>
+            <h3 className="text-2xl font-black text-black/50">אין חדרים פעילים כרגע</h3>
           </div>
         ) : (
           <>
@@ -123,6 +153,10 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
             {renderRoomList('צייר ונחש', '🎨', drawAndGuessRooms, 'drawAndGuess')}
             {renderRoomList('זיכרון', '🧩', memoryRooms, 'memory')}
             {renderRoomList('איקס עיגול', '❌', tictactoeRooms, 'tictactoe')}
+            {renderRoomList('משחק תגובה', '⚡', reactionRooms, 'reaction')}
+            {renderRoomList('הוקי אוויר', '🏒', airHockeyRooms, 'airHockey')}
+            {renderRoomList('משיכת חבל', '🪢', tugOfWarRooms, 'tugOfWar')}
+            {renderRoomList('דמקה', '🏁', checkersRooms, 'checkers')}
           </>
         )}
       </main>

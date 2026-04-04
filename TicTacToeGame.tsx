@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { User } from './types';
-import { db, ref, onValue, set, update, remove } from './firebase';
+import { db, ref, onValue, set, update, remove, get } from './firebase';
 
 interface TicTacToeProps {
   t: (key: string) => string;
@@ -74,37 +74,24 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
           ...data[key]
         }));
         setActiveRooms(roomsList);
+        
+        if (roomId) {
+          const currentRoom = roomsList.find(r => r.id === roomId);
+          if (!currentRoom) {
+            setRoomId(null);
+            setMode('multi-menu');
+          }
+        }
       } else {
         setActiveRooms([]);
+        if (roomId) {
+          setRoomId(null);
+          setMode('multi-menu');
+        }
       }
     });
     return () => unsubscribe();
-  }, []);
-
-  // Handle room deletion
-  useEffect(() => {
-    if (roomId && mode === 'multi-room') {
-      const room = activeRooms.find(r => r.id === roomId);
-      if (!room) {
-        // Room was deleted
-        setRoomId(null);
-        setMode('multi-menu');
-      }
-    }
-  }, [activeRooms, roomId, mode]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (roomId && roomState) {
-        if (roomState.hostId === currentUser.id) {
-          remove(ref(db, `tictactoe/rooms/${roomId}`));
-        } else {
-          remove(ref(db, `tictactoe/rooms/${roomId}/players/${currentUser.id}`));
-        }
-      }
-    };
-  }, [roomId, roomState, currentUser.id]);
+  }, [roomId]);
 
   // --- Single Player Logic ---
   const checkWinner = (board: PlayerSymbol[]) => {
@@ -195,11 +182,14 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
   };
 
   const joinRoom = async (id: string) => {
-    const room = activeRooms.find(r => r.id === id);
-    if (!room || room.status !== 'waiting') return;
-    if (Object.keys(room.players || {}).length >= 2) return;
-
     try {
+      const roomRef = ref(db, `tictactoe/rooms/${id}`);
+      const snapshot = await get(roomRef);
+      const room = snapshot.val();
+      
+      if (!room || room.status !== 'waiting') return;
+      if (Object.keys(room.players || {}).length >= 2) return;
+
       await update(ref(db, `tictactoe/rooms/${id}/players/${currentUser.id}`), {
         id: currentUser.id,
         name: currentUser.name,
@@ -251,10 +241,12 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
   const handleMultiClick = (index: number) => {
     if (!roomState || roomState.status !== 'playing') return;
     if (roomState.currentTurnId !== currentUser.id) return;
-    if (roomState.board[index] !== null) return;
+    
+    const currentBoard = Array(9).fill(null).map((_, i) => roomState.board ? roomState.board[i] || null : null);
+    if (currentBoard[index] !== null) return;
     
     const mySymbol = roomState.players[currentUser.id].symbol;
-    const newBoard = [...roomState.board];
+    const newBoard = [...currentBoard];
     newBoard[index] = mySymbol;
     
     const result = checkWinner(newBoard);
@@ -303,46 +295,51 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
   // --- Renderers ---
   const renderCell = (value: PlayerSymbol, index: number, onClick: () => void, isWinningCell: boolean) => (
     <motion.button
+      key={index}
       whileHover={!value ? { scale: 1.05 } : {}}
       whileTap={!value ? { scale: 0.95 } : {}}
       onClick={onClick}
-      className={`aspect-square bg-white rounded-2xl shadow-sm border-2 flex items-center justify-center text-5xl md:text-7xl font-black transition-colors ${
-        isWinningCell ? 'bg-emerald-100 border-emerald-400 text-emerald-600' :
-        !value ? 'border-slate-200 hover:bg-slate-50 cursor-pointer' : 
-        value === 'X' ? 'border-indigo-100 text-indigo-500' : 'border-rose-100 text-rose-500'
+      className={`aspect-square bg-white rounded-3xl border-[4px] border-black flex items-center justify-center text-5xl md:text-7xl font-black transition-all relative overflow-hidden ${
+        isWinningCell ? 'bg-[#6ee7b7] shadow-[inset_4px_4px_0px_rgba(255,255,255,0.5)]' :
+        !value ? 'shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 cursor-pointer' : 
+        'shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]'
       }`}
     >
-      {value === 'X' && <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}><i className="fa-solid fa-xmark"></i></motion.div>}
-      {value === 'O' && <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }}><i className="fa-regular fa-circle"></i></motion.div>}
+      <div className="absolute top-2 left-2 w-1/3 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+      {value === 'X' && <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-[#93c5fd] drop-shadow-[2px_2px_0px_rgba(0,0,0,1)]"><i className="fa-solid fa-xmark"></i></motion.div>}
+      {value === 'O' && <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} className="text-[#fca5a5] drop-shadow-[2px_2px_0px_rgba(0,0,0,1)]"><i className="fa-regular fa-circle"></i></motion.div>}
     </motion.button>
   );
 
   if (mode === 'menu') {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-        <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-          <button onClick={onBack} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+        <header className="flex justify-between items-center mb-8 w-full max-w-2xl bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+          <button onClick={onBack} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
             <i className="fa-solid fa-arrow-right"></i> {t('backToGames')}
           </button>
-          <h2 className="text-2xl md:text-4xl font-black text-slate-800">איקס עיגול</h2>
+          <h2 className="text-2xl md:text-4xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">איקס עיגול</h2>
+          <div className="w-20"></div>
         </header>
         
-        <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-md w-full text-center">
-          <div className="text-6xl mb-6 text-indigo-500"><i className="fa-solid fa-xmarks-lines"></i></div>
-          <p className="text-slate-600 mb-8 text-lg">איך תרצו לשחק?</p>
+        <div className="bg-white p-8 md:p-12 rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] max-w-md w-full text-center relative">
+          <div className="absolute -top-8 left-1/2 -translate-x-1/2 text-6xl drop-shadow-[2px_2px_0px_rgba(0,0,0,0.3)] rotate-12"><i className="fa-solid fa-xmarks-lines text-[#93c5fd]"></i></div>
+          <p className="text-black font-black mb-8 text-2xl mt-4">איך תרצו לשחק?</p>
           
           <div className="flex flex-col gap-4">
             <button 
               onClick={startSinglePlayer}
-              className="w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-bold py-4 rounded-2xl transition-all flex items-center justify-center gap-3"
+              className="w-full bg-[#fde68a] text-black font-black py-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all flex items-center justify-center gap-3 text-xl relative overflow-hidden group"
             >
-              <i className="fa-solid fa-robot"></i> שחק נגד המחשב
+              <div className="absolute top-2 left-2 w-1/3 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+              <i className="fa-solid fa-robot text-2xl group-hover:rotate-12 transition-transform"></i> שחק נגד המחשב
             </button>
             <button 
               onClick={() => setMode('multi-menu')}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-3"
+              className="w-full bg-[#6ee7b7] text-black font-black py-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all flex items-center justify-center gap-3 text-xl relative overflow-hidden group"
             >
-              <i className="fa-solid fa-users"></i> משחק מרובה משתתפים
+              <div className="absolute top-2 left-2 w-1/3 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+              <i className="fa-solid fa-users text-2xl group-hover:scale-110 transition-transform"></i> משחק מרובה משתתפים
             </button>
           </div>
         </div>
@@ -352,46 +349,53 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
 
   if (mode === 'multi-menu') {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-        <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-          <button onClick={() => setMode('menu')} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+        <header className="flex justify-between items-center mb-8 w-full max-w-2xl bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+          <button onClick={() => setMode('menu')} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
             <i className="fa-solid fa-arrow-right"></i> חזור
           </button>
-          <h2 className="text-2xl md:text-4xl font-black text-slate-800">חדרי משחק</h2>
+          <h2 className="text-2xl md:text-4xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">חדרי משחק</h2>
+          <div className="w-20"></div>
         </header>
 
         <div className="w-full max-w-2xl">
           <button 
             onClick={createRoom}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all mb-8 flex items-center justify-center gap-2"
+            className="w-full bg-[#93c5fd] text-black font-black py-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all mb-8 flex items-center justify-center gap-2 text-xl relative overflow-hidden group"
           >
-            <i className="fa-solid fa-plus"></i> צור חדר חדש
+            <div className="absolute top-2 left-2 w-1/3 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+            <i className="fa-solid fa-plus group-hover:rotate-90 transition-transform"></i> צור חדר חדש
           </button>
 
           <div className="space-y-4">
-            <h3 className="text-xl font-bold text-slate-700 mb-4">חדרים פתוחים:</h3>
+            <h3 className="text-2xl font-black text-black mb-4 drop-shadow-[1px_1px_0px_rgba(255,255,255,1)]">חדרים פתוחים:</h3>
             {activeRooms.filter(r => r.status === 'waiting').length === 0 ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-100 text-center text-slate-500">
+              <div className="bg-white p-8 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] text-center text-black font-bold text-lg">
                 אין חדרים פתוחים כרגע. צור חדר חדש כדי להתחיל!
               </div>
             ) : (
-              activeRooms.filter(r => r.status === 'waiting').map(room => (
-                <div key={room.id} className="bg-white p-4 md:p-6 rounded-3xl border border-slate-100 shadow-sm flex justify-between items-center hover:shadow-md transition-shadow">
-                  <div>
-                    <span className="font-bold text-slate-800 text-lg">החדר של {room.hostName}</span>
-                    <div className="text-sm text-slate-500 mt-1">
-                      {Object.keys(room.players || {}).length}/2 שחקנים
+              activeRooms.filter(r => r.status === 'waiting').map((room, index) => {
+                const colors = ['bg-[#fde68a]', 'bg-[#93c5fd]', 'bg-[#6ee7b7]', 'bg-[#fca5a5]'];
+                const bgColor = colors[index % colors.length];
+                return (
+                  <div key={room.id} className={`${bgColor} p-4 md:p-6 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex justify-between items-center relative overflow-hidden`}>
+                    <div className="absolute top-2 left-2 w-1/4 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+                    <div>
+                      <span className="font-black text-black text-xl bg-white/70 px-2 py-1 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">החדר של {room.hostName}</span>
+                      <div className="text-sm text-black/80 font-bold mt-3 bg-white/50 px-3 py-1 rounded-xl border-2 border-black inline-block">
+                        <i className="fa-solid fa-users ml-1"></i> {Object.keys(room.players || {}).length}/2 שחקנים
+                      </div>
                     </div>
+                    <button 
+                      onClick={() => joinRoom(room.id)}
+                      disabled={Object.keys(room.players || {}).length >= 2}
+                      className="bg-white text-black disabled:opacity-50 px-6 py-3 rounded-xl font-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all"
+                    >
+                      הצטרף
+                    </button>
                   </div>
-                  <button 
-                    onClick={() => joinRoom(room.id)}
-                    disabled={Object.keys(room.players || {}).length >= 2}
-                    className="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 disabled:opacity-50 px-6 py-2 rounded-xl font-bold transition-colors"
-                  >
-                    הצטרף
-                  </button>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -402,36 +406,37 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
   if (mode === 'multi-room') {
     if (!roomState) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-          <div className="animate-spin text-6xl">❌</div>
+        <div className="min-h-screen bg-[#aadef0] flex items-center justify-center">
+          <div className="animate-spin text-6xl drop-shadow-[2px_2px_0px_rgba(0,0,0,0.3)]">⏳</div>
         </div>
       );
     }
 
     if (roomState.status === 'waiting') {
       return (
-        <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-          <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-            <button onClick={leaveRoom} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+        <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+          <header className="flex justify-between items-center mb-8 w-full max-w-2xl bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+            <button onClick={leaveRoom} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
               <i className="fa-solid fa-sign-out-alt"></i> עזוב חדר
             </button>
-            <h2 className="text-2xl md:text-4xl font-black text-slate-800">החדר של {roomState.hostName}</h2>
+            <h2 className="text-2xl md:text-3xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">החדר של {roomState.hostName}</h2>
+            <div className="w-20"></div>
           </header>
 
-          <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-2xl w-full">
-            <h3 className="text-xl font-bold text-slate-700 mb-6 text-center">שחקנים בחדר ({Object.keys(roomState.players).length}/2)</h3>
+          <div className="bg-white p-8 md:p-12 rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] max-w-2xl w-full">
+            <h3 className="text-2xl font-black text-black mb-8 text-center border-b-4 border-black pb-4">שחקנים בחדר ({Object.keys(roomState.players).length}/2)</h3>
             
-            <div className="flex justify-center gap-8 mb-8">
+            <div className="flex justify-center gap-8 mb-12">
               {(Object.values(roomState.players) as any[]).map(p => (
-                <div key={p.id} className="flex flex-col items-center gap-2 bg-slate-50 p-6 rounded-3xl min-w-[120px]">
-                  <div className={`w-20 h-20 rounded-full ${p.color} flex items-center justify-center text-4xl shadow-sm relative`}>
+                <div key={p.id} className="flex flex-col items-center gap-3 bg-[#fde68a] p-6 rounded-3xl min-w-[140px] border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 transition-transform">
+                  <div className={`w-24 h-24 rounded-2xl ${p.color} flex items-center justify-center text-5xl border-4 border-black shadow-[inset_2px_2px_0px_rgba(255,255,255,0.4)] relative`}>
                     {p.avatar}
-                    <div className="absolute -bottom-2 -right-2 w-8 h-8 bg-white rounded-full flex items-center justify-center shadow-md font-black text-lg">
-                      {p.symbol === 'X' ? <span className="text-indigo-500">X</span> : <span className="text-rose-500">O</span>}
+                    <div className="absolute -bottom-3 -right-3 w-10 h-10 bg-white rounded-full flex items-center justify-center border-4 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] font-black text-xl">
+                      {p.symbol === 'X' ? <span className="text-[#93c5fd] drop-shadow-[1px_1px_0px_rgba(0,0,0,1)]">X</span> : <span className="text-[#fca5a5] drop-shadow-[1px_1px_0px_rgba(0,0,0,1)]">O</span>}
                     </div>
                   </div>
-                  <span className="font-bold text-slate-700 mt-2">{p.name}</span>
-                  {p.id === roomState.hostId && <span className="text-xs bg-indigo-100 text-indigo-600 px-2 py-1 rounded-full font-bold">מארח</span>}
+                  <span className="font-black text-black text-xl mt-2">{p.name}</span>
+                  {p.id === roomState.hostId && <span className="text-sm bg-white text-black px-3 py-1 rounded-xl font-black border-2 border-black">מארח</span>}
                 </div>
               ))}
             </div>
@@ -440,12 +445,13 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
               <button 
                 onClick={startMultiplayerGame}
                 disabled={Object.keys(roomState.players).length < 2}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-4 rounded-2xl shadow-lg transition-all"
+                className="w-full bg-[#6ee7b7] disabled:bg-slate-300 disabled:text-slate-500 text-black font-black py-5 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] disabled:hover:translate-y-0 disabled:hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] transition-all text-2xl relative overflow-hidden group"
               >
+                <div className="absolute top-2 left-2 w-1/3 h-4 bg-white/40 rounded-full rotate-[-15deg]"></div>
                 {Object.keys(roomState.players).length < 2 ? 'ממתין לשחקן שני...' : 'התחל משחק!'}
               </button>
             ) : (
-              <div className="text-center p-4 bg-indigo-50 text-indigo-700 rounded-2xl font-bold animate-pulse">
+              <div className="text-center p-6 bg-white/70 text-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] rounded-2xl font-black text-xl animate-pulse">
                 ממתין שהמארח יתחיל את המשחק...
               </div>
             )}
@@ -458,18 +464,18 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
     const currentPlayer = roomState.players[roomState.currentTurnId];
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-        <header className="flex justify-between items-center mb-6 w-full max-w-md">
-          <button onClick={leaveRoom} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+        <header className="flex justify-between items-center mb-6 w-full max-w-md bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+          <button onClick={leaveRoom} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
             <i className="fa-solid fa-sign-out-alt"></i> עזוב
           </button>
           
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-2 justify-end">
             {(Object.values(roomState.players) as any[]).map(p => (
-              <div key={p.id} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all ${roomState.currentTurnId === p.id && roomState.status === 'playing' ? 'bg-indigo-100 ring-2 ring-indigo-400 scale-105' : 'bg-white border border-slate-200 opacity-70'}`}>
-                <span className={`font-black ${p.symbol === 'X' ? 'text-indigo-500' : 'text-rose-500'}`}>{p.symbol}</span>
-                <span className="text-sm font-bold text-slate-800">{p.name}</span>
-                <span className="text-sm font-black bg-slate-100 px-2 rounded-md">{p.score}</span>
+              <div key={p.id} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] ${roomState.currentTurnId === p.id && roomState.status === 'playing' ? 'bg-[#fde68a] scale-105' : 'bg-white opacity-80'}`}>
+                <span className={`font-black text-lg drop-shadow-[1px_1px_0px_rgba(0,0,0,1)] ${p.symbol === 'X' ? 'text-[#93c5fd]' : 'text-[#fca5a5]'}`}>{p.symbol}</span>
+                <span className="text-sm font-black text-black">{p.name}</span>
+                <span className="text-sm font-black bg-white px-2 py-0.5 rounded-lg border-2 border-black">{p.score}</span>
               </div>
             ))}
           </div>
@@ -477,27 +483,28 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
 
         {roomState.status === 'playing' && (
           <div className="mb-6 text-center">
-            <div className={`inline-block px-6 py-2 rounded-full font-bold text-lg shadow-sm transition-colors ${isMyTurn ? 'bg-emerald-100 text-emerald-700 animate-pulse' : 'bg-white text-slate-600 border border-slate-200'}`}>
+            <div className={`inline-block px-6 py-2 rounded-2xl font-black text-xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] transition-colors ${isMyTurn ? 'bg-[#6ee7b7] text-black animate-pulse' : 'bg-white text-black'}`}>
               {isMyTurn ? 'התור שלך!' : `התור של ${currentPlayer?.name || '...'}`}
             </div>
           </div>
         )}
 
-        <div className="bg-white p-4 md:p-8 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-md w-full relative">
+        <div className="bg-white p-4 md:p-8 rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] max-w-md w-full relative">
           {roomState.status === 'finished' && (
-            <div className="absolute inset-0 z-10 bg-white/80 backdrop-blur-sm rounded-[2.5rem] flex flex-col items-center justify-center p-8 text-center animate-in fade-in">
-              <div className="text-6xl mb-4">
+            <div className="absolute inset-0 z-10 bg-white/90 backdrop-blur-sm rounded-[2.5rem] flex flex-col items-center justify-center p-8 text-center animate-in fade-in">
+              <div className="text-8xl mb-4 drop-shadow-[4px_4px_0px_rgba(0,0,0,0.3)] animate-bounce">
                 {roomState.winnerId === 'tie' ? '🤝' : '🏆'}
               </div>
-              <h3 className="text-3xl font-black text-slate-800 mb-2">
+              <h3 className="text-4xl font-black text-black mb-2 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">
                 {roomState.winnerId === 'tie' ? 'תיקו!' : `המנצח הוא ${roomState.players[roomState.winnerId!].name}!`}
               </h3>
               
               {roomState.hostId === currentUser.id && (
                 <button 
                   onClick={restartMultiplayerGame}
-                  className="mt-6 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all active:scale-95"
+                  className="mt-8 w-full bg-[#fde68a] text-black font-black py-5 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all text-2xl relative overflow-hidden group"
                 >
+                  <div className="absolute top-2 left-2 w-1/3 h-4 bg-white/40 rounded-full rotate-[-15deg]"></div>
                   שחק שוב
                 </button>
               )}
@@ -505,12 +512,15 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
           )}
 
           <div className="grid grid-cols-3 gap-3 md:gap-4">
-            {roomState.board.map((cell, index) => renderCell(
-              cell, 
-              index, 
-              () => handleMultiClick(index),
-              roomState.winningLine?.includes(index) || false
-            ))}
+            {Array(9).fill(null).map((_, index) => {
+              const cell = roomState.board ? roomState.board[index] || null : null;
+              return renderCell(
+                cell, 
+                index, 
+                () => handleMultiClick(index),
+                roomState.winningLine?.includes(index) || false
+              );
+            })}
           </div>
         </div>
       </div>
@@ -519,16 +529,16 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
 
   // --- Single Player Render ---
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-      <header className="flex justify-between items-center mb-8 w-full max-w-md">
-        <button onClick={() => setMode('menu')} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+    <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+      <header className="flex justify-between items-center mb-8 w-full max-w-md bg-white/60 backdrop-blur-sm p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)]">
+        <button onClick={() => setMode('menu')} className="text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
           <i className="fa-solid fa-arrow-right"></i> חזור לתפריט
         </button>
-        <div className="flex gap-4">
-          <div className="bg-indigo-50 px-3 py-1.5 rounded-xl text-indigo-700 font-bold">
+        <div className="flex gap-2">
+          <div className="bg-[#93c5fd] px-3 py-1.5 rounded-xl text-black font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
             אתה (X): {singleScores.player}
           </div>
-          <div className="bg-rose-50 px-3 py-1.5 rounded-xl text-rose-700 font-bold">
+          <div className="bg-[#fca5a5] px-3 py-1.5 rounded-xl text-black font-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
             מחשב (O): {singleScores.computer}
           </div>
         </div>
@@ -536,26 +546,27 @@ export default function TicTacToeGame({ t, onBack, currentUser }: TicTacToeProps
 
       {!singleWinner && (
         <div className="mb-6 text-center">
-          <div className={`inline-block px-6 py-2 rounded-full font-bold text-lg shadow-sm transition-colors ${singleIsPlayerTurn ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-slate-600 border border-slate-200'}`}>
+          <div className={`inline-block px-6 py-2 rounded-2xl font-black text-xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] transition-colors ${singleIsPlayerTurn ? 'bg-[#6ee7b7] text-black' : 'bg-white text-black'}`}>
             {singleIsPlayerTurn ? 'התור שלך!' : 'המחשב חושב...'}
           </div>
         </div>
       )}
 
-      <div className="bg-white p-4 md:p-8 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-md w-full relative">
+      <div className="bg-white p-4 md:p-8 rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] max-w-md w-full relative">
         {singleWinner && (
-          <div className="absolute inset-0 z-10 bg-white/80 backdrop-blur-sm rounded-[2.5rem] flex flex-col items-center justify-center p-8 text-center animate-in fade-in">
-            <div className="text-6xl mb-4">
+          <div className="absolute inset-0 z-10 bg-white/90 backdrop-blur-sm rounded-[2.5rem] flex flex-col items-center justify-center p-8 text-center animate-in fade-in">
+            <div className="text-8xl mb-4 drop-shadow-[4px_4px_0px_rgba(0,0,0,0.3)] animate-bounce">
               {singleWinner === 'tie' ? '🤝' : singleWinner === 'X' ? '🎉' : '🤖'}
             </div>
-            <h3 className="text-3xl font-black text-slate-800 mb-2">
+            <h3 className="text-4xl font-black text-black mb-2 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">
               {singleWinner === 'tie' ? 'תיקו!' : singleWinner === 'X' ? 'ניצחת!' : 'המחשב ניצח!'}
             </h3>
             
             <button 
               onClick={startSinglePlayer}
-              className="mt-6 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all active:scale-95"
+              className="mt-8 w-full bg-[#fde68a] text-black font-black py-5 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all text-2xl relative overflow-hidden group"
             >
+              <div className="absolute top-2 left-2 w-1/3 h-4 bg-white/40 rounded-full rotate-[-15deg]"></div>
               שחק שוב
             </button>
           </div>

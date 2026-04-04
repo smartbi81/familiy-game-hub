@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { User } from './types';
-import { db, ref, onValue, set, update, remove } from './firebase';
+import { db, ref, onValue, set, update, remove, get } from './firebase';
 
 interface MemoryGameProps {
   t: (key: string) => string;
@@ -77,38 +77,24 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
           ...data[key]
         }));
         setActiveRooms(roomsList);
+        
+        if (roomId) {
+          const currentRoom = roomsList.find(r => r.id === roomId);
+          if (!currentRoom) {
+            setRoomId(null);
+            setMode('multi-menu');
+          }
+        }
       } else {
         setActiveRooms([]);
+        if (roomId) {
+          setRoomId(null);
+          setMode('multi-menu');
+        }
       }
     });
     return () => unsubscribe();
-  }, []);
-
-  // Handle room deletion or kicking
-  useEffect(() => {
-    if (roomId && mode === 'multi-room') {
-      const room = activeRooms.find(r => r.id === roomId);
-      if (!room) {
-        // Room was deleted
-        setRoomId(null);
-        setMode('multi-menu');
-      }
-      // Removed the kick logic here because it causes a race condition when joining
-    }
-  }, [activeRooms, roomId, mode]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (roomId && roomState) {
-        if (roomState.hostId === currentUser.id) {
-          remove(ref(db, `memory/rooms/${roomId}`));
-        } else {
-          remove(ref(db, `memory/rooms/${roomId}/players/${currentUser.id}`));
-        }
-      }
-    };
-  }, [roomId, roomState, currentUser.id]);
+  }, [roomId]);
 
   // --- Single Player Logic ---
   const startSinglePlayer = () => {
@@ -209,10 +195,13 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
   };
 
   const joinRoom = async (id: string) => {
-    const room = activeRooms.find(r => r.id === id);
-    if (!room || room.status !== 'waiting') return;
-
     try {
+      const roomRef = ref(db, `memory/rooms/${id}`);
+      const snapshot = await get(roomRef);
+      const room = snapshot.val();
+      
+      if (!room || room.status !== 'waiting') return;
+
       await update(ref(db, `memory/rooms/${id}/players/${currentUser.id}`), {
         id: currentUser.id,
         name: currentUser.name,
@@ -356,28 +345,28 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
   // --- Renderers ---
   if (mode === 'menu') {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center font-sans" dir="rtl">
         <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-          <button onClick={onBack} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+          <button onClick={onBack} className="bg-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-black font-black px-4 py-2 rounded-xl hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center gap-2">
             <i className="fa-solid fa-arrow-right"></i> {t('backToGames')}
           </button>
-          <h2 className="text-2xl md:text-4xl font-black text-slate-800">משחק זיכרון</h2>
+          <h2 className="text-3xl md:text-5xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)] tracking-wide">משחק זיכרון</h2>
         </header>
         
-        <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-md w-full text-center">
-          <div className="text-6xl mb-6">🧩</div>
-          <p className="text-slate-600 mb-8 text-lg">איך תרצו לשחק?</p>
+        <div className="bg-white p-8 md:p-12 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-md w-full text-center">
+          <div className="text-7xl mb-6 drop-shadow-[4px_4px_0px_rgba(0,0,0,0.2)]">🧩</div>
+          <p className="text-black font-bold mb-8 text-xl">איך תרצו לשחק?</p>
           
           <div className="flex flex-col gap-4">
             <button 
               onClick={startSinglePlayer}
-              className="w-full bg-indigo-100 hover:bg-indigo-200 text-indigo-700 font-bold py-4 rounded-2xl transition-all flex items-center justify-center gap-3"
+              className="w-full bg-yellow-400 hover:bg-yellow-300 text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center justify-center gap-3 text-xl"
             >
               <i className="fa-solid fa-user"></i> שחקן יחיד
             </button>
             <button 
               onClick={() => setMode('multi-menu')}
-              className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all flex items-center justify-center gap-3"
+              className="w-full bg-pink-400 hover:bg-pink-300 text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center justify-center gap-3 text-xl"
             >
               <i className="fa-solid fa-users"></i> משחק מרובה משתתפים
             </button>
@@ -389,40 +378,40 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
 
   if (mode === 'multi-menu') {
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center font-sans" dir="rtl">
         <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-          <button onClick={() => setMode('menu')} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+          <button onClick={() => setMode('menu')} className="bg-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-black font-black px-4 py-2 rounded-xl hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center gap-2">
             <i className="fa-solid fa-arrow-right"></i> חזור
           </button>
-          <h2 className="text-2xl md:text-4xl font-black text-slate-800">חדרי משחק</h2>
+          <h2 className="text-3xl md:text-5xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)] tracking-wide">חדרי משחק</h2>
         </header>
 
         <div className="w-full max-w-2xl">
           <button 
             onClick={createRoom}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all mb-8 flex items-center justify-center gap-2"
+            className="w-full bg-green-400 hover:bg-green-300 text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all mb-8 flex items-center justify-center gap-3 text-xl"
           >
             <i className="fa-solid fa-plus"></i> צור חדר חדש
           </button>
 
           <div className="space-y-4">
-            <h3 className="text-xl font-bold text-slate-700 mb-4">חדרים פתוחים:</h3>
+            <h3 className="text-2xl font-black text-black mb-4 drop-shadow-[1px_1px_0px_rgba(255,255,255,1)]">חדרים פתוחים:</h3>
             {activeRooms.filter(r => r.status === 'waiting').length === 0 ? (
-              <div className="bg-white p-8 rounded-3xl border border-slate-100 text-center text-slate-500">
+              <div className="bg-white p-8 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-center text-black font-bold text-lg">
                 אין חדרים פתוחים כרגע. צור חדר חדש כדי להתחיל!
               </div>
             ) : (
               activeRooms.filter(r => r.status === 'waiting').map(room => (
-                <div key={room.id} className="bg-white p-4 md:p-6 rounded-3xl border border-slate-100 shadow-sm flex justify-between items-center hover:shadow-md transition-shadow">
+                <div key={room.id} className="bg-white p-4 md:p-6 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex justify-between items-center hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] transition-all">
                   <div>
-                    <span className="font-bold text-slate-800 text-lg">החדר של {room.hostName}</span>
-                    <div className="text-sm text-slate-500 mt-1">
+                    <span className="font-black text-black text-xl">החדר של {room.hostName}</span>
+                    <div className="text-base text-gray-700 font-bold mt-1">
                       {Object.keys(room.players || {}).length} שחקנים ממתינים
                     </div>
                   </div>
                   <button 
                     onClick={() => joinRoom(room.id)}
-                    className="bg-emerald-100 text-emerald-700 hover:bg-emerald-200 px-6 py-2 rounded-xl font-bold transition-colors"
+                    className="bg-blue-400 text-black border-4 border-black hover:bg-blue-300 px-6 py-2 rounded-xl font-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all"
                   >
                     הצטרף
                   </button>
@@ -446,25 +435,25 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
 
     if (roomState.status === 'waiting') {
       return (
-        <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+        <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center font-sans" dir="rtl">
           <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-            <button onClick={leaveRoom} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+            <button onClick={leaveRoom} className="bg-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-black font-black px-4 py-2 rounded-xl hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center gap-2">
               <i className="fa-solid fa-sign-out-alt"></i> עזוב חדר
             </button>
-            <h2 className="text-2xl md:text-4xl font-black text-slate-800">החדר של {roomState.hostName}</h2>
+            <h2 className="text-3xl md:text-5xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)] tracking-wide">החדר של {roomState.hostName}</h2>
           </header>
 
-          <div className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 max-w-2xl w-full">
-            <h3 className="text-xl font-bold text-slate-700 mb-6 text-center">שחקנים בחדר ({Object.keys(roomState.players).length})</h3>
+          <div className="bg-white p-8 md:p-12 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] max-w-2xl w-full">
+            <h3 className="text-2xl font-black text-black mb-6 text-center">שחקנים בחדר ({Object.keys(roomState.players).length})</h3>
             
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
               {(Object.values(roomState.players) as any[]).map(p => (
-                <div key={p.id} className="flex flex-col items-center gap-2 bg-slate-50 p-4 rounded-2xl">
-                  <div className={`w-16 h-16 rounded-full ${p.color} flex items-center justify-center text-3xl shadow-sm`}>
+                <div key={p.id} className="flex flex-col items-center gap-2 bg-gray-100 p-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                  <div className={`w-16 h-16 rounded-full ${p.color} border-4 border-black flex items-center justify-center text-3xl shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]`}>
                     {p.avatar}
                   </div>
-                  <span className="font-bold text-slate-700">{p.name}</span>
-                  {p.id === roomState.hostId && <span className="text-xs bg-indigo-100 text-indigo-600 px-2 py-1 rounded-full font-bold">מארח</span>}
+                  <span className="font-black text-black text-lg">{p.name}</span>
+                  {p.id === roomState.hostId && <span className="text-sm bg-yellow-400 text-black border-2 border-black px-3 py-1 rounded-full font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">מארח</span>}
                 </div>
               ))}
             </div>
@@ -473,12 +462,12 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
               <button 
                 onClick={startMultiplayerGame}
                 disabled={Object.keys(roomState.players).length < 2}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold py-4 rounded-2xl shadow-lg transition-all"
+                className="w-full bg-pink-400 hover:bg-pink-300 disabled:bg-gray-300 disabled:cursor-not-allowed text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all text-xl"
               >
                 {Object.keys(roomState.players).length < 2 ? 'ממתין לעוד שחקנים...' : 'התחל משחק!'}
               </button>
             ) : (
-              <div className="text-center p-4 bg-indigo-50 text-indigo-700 rounded-2xl font-bold animate-pulse">
+              <div className="text-center p-4 bg-yellow-100 text-black border-4 border-black rounded-2xl font-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] animate-pulse text-xl">
                 ממתין שהמארח יתחיל את המשחק...
               </div>
             )}
@@ -492,21 +481,21 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
     const currentPlayer = roomState.players[roomState.currentTurnId];
 
     return (
-      <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
-        <header className="flex justify-between items-center mb-6 w-full max-w-3xl">
-          <button onClick={leaveRoom} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center font-sans" dir="rtl">
+        <header className="flex flex-col md:flex-row justify-between items-center mb-6 w-full max-w-3xl gap-4">
+          <button onClick={leaveRoom} className="bg-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-black font-black px-4 py-2 rounded-xl hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center gap-2 self-start md:self-auto">
             <i className="fa-solid fa-sign-out-alt"></i> עזוב
           </button>
           
-          <div className="flex gap-4 overflow-x-auto pb-2">
+          <div className="flex flex-wrap gap-4 justify-end w-full md:w-auto">
             {(Object.values(roomState.players) as any[]).map(p => (
-              <div key={p.id} className={`flex items-center gap-2 px-3 py-1.5 rounded-xl transition-all ${roomState.currentTurnId === p.id ? 'bg-indigo-100 ring-2 ring-indigo-400 scale-105' : 'bg-white border border-slate-200 opacity-70'}`}>
-                <div className={`w-8 h-8 rounded-full ${p.color} flex items-center justify-center text-sm`}>
+              <div key={p.id} className={`flex items-center gap-4 px-5 py-3 rounded-2xl border-4 border-black transition-all ${roomState.currentTurnId === p.id ? 'bg-yellow-300 scale-105 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]' : 'bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]'}`}>
+                <div className={`w-12 h-12 rounded-full ${p.color} border-4 border-black flex items-center justify-center text-xl shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]`}>
                   {p.avatar}
                 </div>
                 <div className="flex flex-col">
-                  <span className="text-xs font-bold text-slate-800 leading-none">{p.name}</span>
-                  <span className="text-sm font-black text-indigo-600">{p.score} זוגות</span>
+                  <span className="text-lg font-black text-black leading-none mb-1">{p.name}</span>
+                  <span className="text-base font-bold text-gray-800">{p.score} זוגות</span>
                 </div>
               </div>
             ))}
@@ -515,7 +504,7 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
 
         {roomState.status === 'playing' && (
           <div className="mb-6 text-center">
-            <div className={`inline-block px-6 py-2 rounded-full font-bold text-lg shadow-sm transition-colors ${isMyTurn ? 'bg-emerald-100 text-emerald-700 animate-pulse' : 'bg-white text-slate-600 border border-slate-200'}`}>
+            <div className={`inline-block px-8 py-3 rounded-2xl border-4 border-black font-black text-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] transition-colors ${isMyTurn ? 'bg-green-400 text-black animate-bounce' : 'bg-white text-black'}`}>
               {isMyTurn ? 'התור שלך!' : `התור של ${currentPlayer?.name || '...'}`}
             </div>
           </div>
@@ -525,11 +514,11 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
           <motion.div 
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
-            className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 text-center max-w-md w-full mt-8"
+            className="bg-white p-8 md:p-12 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] text-center max-w-md w-full mt-8"
           >
-            <div className="text-6xl mb-6">🏆</div>
-            <h3 className="text-3xl font-black text-slate-800 mb-2">המשחק נגמר!</h3>
-            <p className="text-slate-600 mb-6 text-lg">
+            <div className="text-7xl mb-6 drop-shadow-[4px_4px_0px_rgba(0,0,0,0.2)]">🏆</div>
+            <h3 className="text-4xl font-black text-black mb-2 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">המשחק נגמר!</h3>
+            <p className="text-black font-bold mb-6 text-xl">
               {roomState.winnerId === 'tie' 
                 ? 'תיקו! כולם מנצחים!' 
                 : `המנצח הוא ${roomState.players[roomState.winnerId || '']?.name}!`}
@@ -539,13 +528,13 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
               {(Object.values(roomState.players) as any[])
                 .sort((a: any, b: any) => b.score - a.score)
                 .map((p: any, i: number) => (
-                <div key={p.id} className="flex justify-between items-center bg-slate-50 p-3 rounded-xl">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-slate-400 w-4">{i + 1}.</span>
-                    <div className={`w-8 h-8 rounded-full ${p.color} flex items-center justify-center text-sm`}>{p.avatar}</div>
-                    <span className="font-bold text-slate-700">{p.name}</span>
+                <div key={p.id} className="flex justify-between items-center bg-gray-100 border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] p-4 rounded-2xl">
+                  <div className="flex items-center gap-3">
+                    <span className="font-black text-black text-xl w-6">{i + 1}.</span>
+                    <div className={`w-10 h-10 rounded-full ${p.color} border-4 border-black flex items-center justify-center text-lg shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]`}>{p.avatar}</div>
+                    <span className="font-black text-black text-lg">{p.name}</span>
                   </div>
-                  <span className="font-black text-indigo-600">{p.score}</span>
+                  <span className="font-black text-2xl text-black">{p.score}</span>
                 </div>
               ))}
             </div>
@@ -553,7 +542,7 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
             {roomState.hostId === currentUser.id && (
               <button 
                 onClick={restartMultiplayerGame}
-                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all active:scale-95"
+                className="w-full bg-pink-400 hover:bg-pink-300 text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all text-xl"
               >
                 שחק שוב
               </button>
@@ -580,20 +569,20 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
                   >
                     {/* Front (Hidden) */}
                     <div 
-                      className={`absolute w-full h-full bg-white rounded-2xl shadow-md border-2 flex items-center justify-center transition-colors ${isMyTurn && !isRevealed ? 'border-indigo-200 hover:bg-indigo-50' : 'border-slate-200'}`}
+                      className={`absolute w-full h-full bg-blue-400 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-4 border-black flex items-center justify-center transition-colors ${isMyTurn && !isRevealed ? 'hover:bg-blue-300' : ''}`}
                       style={{ backfaceVisibility: 'hidden' }}
                     >
-                      <span className="text-3xl md:text-5xl text-slate-300">?</span>
+                      <span className="text-4xl md:text-6xl text-black font-black drop-shadow-[2px_2px_0px_rgba(255,255,255,0.5)]">?</span>
                     </div>
                     
                     {/* Back (Revealed) */}
                     <div 
-                      className={`absolute w-full h-full rounded-2xl shadow-md border-2 flex items-center justify-center ${
-                        isMatched ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50 border-indigo-200'
+                      className={`absolute w-full h-full rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-4 border-black flex items-center justify-center ${
+                        isMatched ? 'bg-green-300' : 'bg-white'
                       }`}
                       style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
                     >
-                      <span className="text-4xl md:text-6xl">{emoji}</span>
+                      <span className="text-5xl md:text-7xl drop-shadow-[2px_2px_0px_rgba(0,0,0,0.2)]">{emoji}</span>
                     </div>
                   </motion.div>
                 </div>
@@ -607,14 +596,16 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
 
   // --- Single Player Render ---
   return (
-    <div className="min-h-screen bg-slate-50 p-4 md:p-12 text-right flex flex-col items-center" dir="rtl">
+    <div className="min-h-screen bg-[#aadef0] p-4 md:p-12 text-right flex flex-col items-center font-sans" dir="rtl">
       <header className="flex justify-between items-center mb-8 w-full max-w-2xl">
-        <button onClick={() => setMode('menu')} className="text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+        <button onClick={() => setMode('menu')} className="bg-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] text-black font-black px-4 py-2 rounded-xl hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all flex items-center gap-2">
           <i className="fa-solid fa-arrow-right"></i> חזור לתפריט
         </button>
         <div className="text-center">
-          <h2 className="text-2xl md:text-4xl font-black text-slate-800">משחק זיכרון</h2>
-          <p className="text-slate-500 font-medium">מהלכים: <span className="text-indigo-600 font-bold">{singleMoves}</span></p>
+          <h2 className="text-3xl md:text-5xl font-black text-black drop-shadow-[2px_2px_0px_rgba(255,255,255,1)] tracking-wide">משחק זיכרון</h2>
+          <div className="mt-2 inline-block bg-white border-4 border-black rounded-xl px-4 py-1 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+            <p className="text-black font-black text-lg">מהלכים: <span className="text-pink-500">{singleMoves}</span></p>
+          </div>
         </div>
       </header>
 
@@ -622,17 +613,17 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
         <motion.div 
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
-          className="bg-white p-8 md:p-12 rounded-[2.5rem] shadow-xl border border-slate-100 text-center max-w-md w-full"
+          className="bg-white p-8 md:p-12 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] text-center max-w-md w-full"
         >
-          <div className="text-6xl mb-6">🎉</div>
-          <h3 className="text-3xl font-black text-slate-800 mb-2">כל הכבוד!</h3>
-          <p className="text-slate-600 mb-6 text-lg">סיימת את המשחק ב-<span className="font-bold text-indigo-600">{singleMoves}</span> מהלכים.</p>
-          <div className="bg-amber-50 rounded-2xl p-4 mb-8">
-            <p className="text-amber-800 font-bold">ניקוד: {singleScore}</p>
+          <div className="text-7xl mb-6 drop-shadow-[4px_4px_0px_rgba(0,0,0,0.2)]">🎉</div>
+          <h3 className="text-4xl font-black text-black mb-2 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">כל הכבוד!</h3>
+          <p className="text-black font-bold mb-6 text-xl">סיימת את המשחק ב-<span className="font-black text-pink-500">{singleMoves}</span> מהלכים.</p>
+          <div className="bg-yellow-300 border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] rounded-2xl p-4 mb-8">
+            <p className="text-black font-black text-2xl">ניקוד: {singleScore}</p>
           </div>
           <button 
             onClick={startSinglePlayer}
-            className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl shadow-lg shadow-indigo-200 transition-all active:scale-95"
+            className="w-full bg-green-400 hover:bg-green-300 text-black border-4 border-black font-black py-4 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] active:translate-y-1 active:shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] transition-all text-xl"
           >
             שחק שוב
           </button>
@@ -646,27 +637,27 @@ export default function MemoryGame({ t, onBack, onScoreFinish, currentUser }: Me
               onClick={() => handleSingleCardClick(index)}
             >
               <motion.div
-                className="w-full h-full relative cursor-pointer"
+                className="w-full h-full relative cursor-pointer hover:scale-105 transition-transform"
                 animate={{ rotateY: card.isFlipped || card.isMatched ? 180 : 0 }}
                 transition={{ type: "spring", stiffness: 260, damping: 20 }}
                 style={{ transformStyle: 'preserve-3d' }}
               >
                 {/* Front (Hidden) */}
                 <div 
-                  className="absolute w-full h-full bg-white rounded-2xl shadow-md border-2 border-slate-200 flex items-center justify-center hover:bg-slate-50 transition-colors"
+                  className="absolute w-full h-full bg-blue-400 rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-4 border-black flex items-center justify-center hover:bg-blue-300 transition-colors"
                   style={{ backfaceVisibility: 'hidden' }}
                 >
-                  <span className="text-3xl md:text-5xl text-slate-300">?</span>
+                  <span className="text-4xl md:text-6xl text-black font-black drop-shadow-[2px_2px_0px_rgba(255,255,255,0.5)]">?</span>
                 </div>
                 
                 {/* Back (Revealed) */}
                 <div 
-                  className={`absolute w-full h-full rounded-2xl shadow-md border-2 flex items-center justify-center ${
-                    card.isMatched ? 'bg-emerald-50 border-emerald-200' : 'bg-indigo-50 border-indigo-200'
+                  className={`absolute w-full h-full rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-4 border-black flex items-center justify-center ${
+                    card.isMatched ? 'bg-green-300' : 'bg-white'
                   }`}
                   style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
                 >
-                  <span className="text-4xl md:text-6xl">{card.emoji}</span>
+                  <span className="text-5xl md:text-7xl drop-shadow-[2px_2px_0px_rgba(0,0,0,0.2)]">{card.emoji}</span>
                 </div>
               </motion.div>
             </div>

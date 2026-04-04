@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from './types';
-import { db, ref, set, onValue, update, remove, push } from './firebase';
+import { db, ref, set, onValue, update, remove, push, get } from './firebase';
 
 interface DrawAndGuessGameProps {
   t: (key: string) => string;
@@ -216,25 +216,32 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
   };
 
   const joinRoom = async (id: string) => {
-    const room = rooms[id];
-    if (!room) return;
-    
-    // Remove user from any other rooms they might be in
-    ;(Object.values(rooms) as RoomState[]).forEach(async (r) => {
-      if (r.id !== id && r.players?.[currentUser.id]) {
-        await remove(ref(db, `drawAndGuess/rooms/${r.id}/players/${currentUser.id}`));
-      }
-    });
+    try {
+      const roomRef = ref(db, `drawAndGuess/rooms/${id}`);
+      const snapshot = await get(roomRef);
+      const room = snapshot.val();
+      
+      if (!room || room.status !== 'lobby') return;
+      
+      // Remove user from any other rooms they might be in
+      ;(Object.values(rooms) as RoomState[]).forEach(async (r) => {
+        if (r.id !== id && r.players?.[currentUser.id]) {
+          await remove(ref(db, `drawAndGuess/rooms/${r.id}/players/${currentUser.id}`));
+        }
+      });
 
-    await update(ref(db, `drawAndGuess/rooms/${id}/players/${currentUser.id}`), {
-      id: currentUser.id,
-      name: currentUser.name,
-      avatar: currentUser.avatar,
-      color: currentUser.color,
-      score: room.players[currentUser.id]?.score || 0
-    });
-    setRoomId(id);
-    setMode('room');
+      await update(ref(db, `drawAndGuess/rooms/${id}/players/${currentUser.id}`), {
+        id: currentUser.id,
+        name: currentUser.name,
+        avatar: currentUser.avatar,
+        color: currentUser.color,
+        score: room.players?.[currentUser.id]?.score || 0
+      });
+      setRoomId(id);
+      setMode('room');
+    } catch (error: any) {
+      console.error("Join Room Error:", error);
+    }
   };
 
   const leaveRoom = async () => {
@@ -292,7 +299,7 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
     
     const playerIds = Object.keys(room.players).sort();
     const nextRoundNumber = room.roundNumber + 1;
-    const maxRounds = playerIds.length * 2;
+    const maxRounds = playerIds.length * 3;
     
     if (nextRoundNumber <= maxRounds) {
       // Next player's turn
@@ -432,65 +439,72 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
   // --- RENDER LOBBY ---
   if (mode === 'lobby') {
     return (
-      <div className="min-h-screen bg-slate-50 p-6 md:p-12 text-center flex flex-col items-center" dir="rtl">
-        <button onClick={onBack} className="absolute top-6 right-6 text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-6 md:p-12 text-center flex flex-col items-center" dir="rtl">
+        <button onClick={onBack} className="absolute top-6 right-6 text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
           <i className="fa-solid fa-arrow-right"></i> חזור
         </button>
         
         <div className="mb-12 flex flex-col items-center mt-8">
-          <div className="w-24 h-24 bg-indigo-500 rounded-3xl flex items-center justify-center text-5xl shadow-lg shadow-indigo-200 mb-6 rotate-3">
+          <div className="w-24 h-24 bg-[#fde68a] rounded-3xl flex items-center justify-center text-5xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] mb-6 rotate-3 relative overflow-hidden">
+            <div className="absolute top-2 left-2 w-1/3 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
             🎨
           </div>
-          <h1 className="text-4xl md:text-6xl font-black text-slate-900 tracking-tight mb-4">צייר וגלה</h1>
-          <p className="text-lg text-slate-600 font-medium max-w-md">ציירו מילים והשאר ינחשו! מי יצייר הכי טוב?</p>
+          <h1 className="text-4xl md:text-6xl font-black text-black tracking-tight mb-4 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">צייר וגלה</h1>
+          <p className="text-lg text-black/80 font-bold max-w-md">ציירו מילים והשאר ינחשו! מי יצייר הכי טוב?</p>
         </div>
 
         <button 
           onClick={createRoom}
-          className="bg-indigo-600 text-white px-10 py-5 rounded-2xl font-black text-2xl hover:bg-indigo-700 transition-all shadow-xl shadow-indigo-200 hover:-translate-y-1 mb-12 w-full max-w-md flex items-center justify-center gap-3"
+          className="bg-[#93c5fd] text-black px-10 py-5 rounded-2xl font-black text-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all mb-12 w-full max-w-md flex items-center justify-center gap-3 relative overflow-hidden group"
         >
-          <i className="fa-solid fa-plus"></i> צור חדר חדש
+          <div className="absolute top-2 left-2 w-1/3 h-4 bg-white/40 rounded-full rotate-[-15deg]"></div>
+          <i className="fa-solid fa-plus group-hover:rotate-90 transition-transform"></i> צור חדר חדש
         </button>
 
         <div className="w-full max-w-2xl">
-          <h2 className="text-2xl font-bold text-slate-800 mb-6 text-right">חדרים פעילים:</h2>
+          <h2 className="text-2xl font-black text-black mb-6 text-right drop-shadow-[1px_1px_0px_rgba(255,255,255,1)]">חדרים פעילים:</h2>
           {Object.keys(rooms).length === 0 ? (
-            <div className="bg-white p-8 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 font-medium">
+            <div className="bg-white p-8 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] text-black/60 font-bold text-lg">
               אין חדרים פעילים כרגע. צור חדר חדש!
             </div>
           ) : (
             <div className="grid gap-4">
-              {Object.values(rooms).map((room: any) => (
-                <div key={room.id} className="bg-white p-6 rounded-3xl shadow-sm border border-slate-100 flex items-center justify-between hover:shadow-md transition-shadow">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 bg-slate-100 rounded-xl flex items-center justify-center text-xl font-black text-slate-400">
-                      {room.id}
+              {Object.values(rooms).map((room: any, index) => {
+                const colors = ['bg-[#fde68a]', 'bg-[#93c5fd]', 'bg-[#6ee7b7]', 'bg-[#fca5a5]'];
+                const bgColor = colors[index % colors.length];
+                return (
+                  <div key={room.id} className={`${bgColor} p-6 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex items-center justify-between relative overflow-hidden`}>
+                    <div className="absolute top-2 left-2 w-1/4 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+                    <div className="flex items-center gap-4">
+                      <div className="w-12 h-12 bg-white rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] flex items-center justify-center text-xl font-black text-black">
+                        {room.id}
+                      </div>
+                      <div className="text-right">
+                        <div className="font-black text-black text-lg bg-white/70 px-2 py-0.5 rounded-lg border-2 border-black inline-block mb-1">החדר של {room.players[room.hostId]?.name || 'מארח'}</div>
+                        <div className="text-sm text-black/80 font-bold bg-white/50 px-2 rounded-lg border-2 border-black inline-block">{Object.keys(room.players).length} שחקנים</div>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <div className="font-bold text-slate-800 text-lg">החדר של {room.players[room.hostId]?.name || 'מארח'}</div>
-                      <div className="text-sm text-slate-500">{Object.keys(room.players).length} שחקנים</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {(room.hostId === currentUser.id || currentUser.id === 'abba') && (
-                      <button
-                        onClick={() => deleteRoom(room.id)}
-                        className="text-rose-400 hover:text-rose-600 p-2 transition-colors"
-                        title="סגור חדר"
+                    <div className="flex items-center gap-2">
+                      {(room.hostId === currentUser.id || currentUser.id === 'abba') && (
+                        <button
+                          onClick={() => deleteRoom(room.id)}
+                          className="bg-white text-black border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[1px_1px_0px_0px_rgba(0,0,0,0.8)] p-3 rounded-xl transition-all"
+                          title="סגור חדר"
+                        >
+                          <i className="fa-solid fa-trash"></i>
+                        </button>
+                      )}
+                      <button 
+                        onClick={() => joinRoom(room.id)}
+                        disabled={room.status !== 'lobby'}
+                        className="bg-white text-black px-6 py-3 rounded-xl font-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        <i className="fa-solid fa-trash"></i>
+                        {room.status === 'lobby' ? 'הצטרף' : 'המשחק התחיל'}
                       </button>
-                    )}
-                    <button 
-                      onClick={() => joinRoom(room.id)}
-                      disabled={room.status !== 'lobby'}
-                      className="bg-slate-100 text-slate-700 px-6 py-3 rounded-xl font-bold hover:bg-slate-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      {room.status === 'lobby' ? 'הצטרף' : 'המשחק התחיל'}
-                    </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -507,22 +521,23 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
   // --- RENDER WAITING ROOM ---
   if (roomState.status === 'lobby') {
     return (
-      <div className="min-h-screen bg-slate-50 p-6 md:p-12 text-center flex flex-col items-center" dir="rtl">
-        <button onClick={leaveRoom} className="absolute top-6 right-6 text-slate-500 font-bold hover:text-slate-800 transition-colors flex items-center gap-2">
+      <div className="min-h-screen bg-[#aadef0] p-6 md:p-12 text-center flex flex-col items-center" dir="rtl">
+        <button onClick={leaveRoom} className="absolute top-6 right-6 text-black font-black hover:scale-105 transition-transform flex items-center gap-2 bg-white px-4 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
           <i className="fa-solid fa-arrow-right"></i> עזוב חדר
         </button>
         
-        <h2 className="text-3xl md:text-5xl font-black text-slate-900 mb-4 mt-8">קוד חדר: <span className="text-indigo-600">{roomState.id}</span></h2>
-        <p className="text-slate-500 font-medium mb-12">מחכים לשחקנים נוספים...</p>
+        <h2 className="text-3xl md:text-5xl font-black text-black mb-4 mt-8 drop-shadow-[2px_2px_0px_rgba(255,255,255,1)]">קוד חדר: <span className="text-white bg-black px-4 py-1 rounded-2xl border-4 border-white shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] inline-block">{roomState.id}</span></h2>
+        <p className="text-black/80 font-bold mb-12 text-xl">מחכים לשחקנים נוספים...</p>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl w-full mb-12">
           {playersList.map(player => (
-            <div key={player.id} className="flex flex-col items-center gap-3 p-4 bg-white rounded-3xl shadow-sm border border-slate-100">
-              <div className={`w-20 h-20 rounded-2xl flex items-center justify-center text-4xl shadow-inner ${player.color}`}>
+            <div key={player.id} className="flex flex-col items-center gap-3 p-6 bg-[#fde68a] rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 transition-transform relative overflow-hidden">
+              <div className="absolute top-2 left-2 w-1/4 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+              <div className={`w-24 h-24 rounded-2xl flex items-center justify-center text-5xl border-4 border-black shadow-[inset_2px_2px_0px_rgba(255,255,255,0.4)] ${player.color}`}>
                 {player.avatar}
               </div>
-              <span className="font-bold text-slate-800 text-lg">{player.name}</span>
-              {player.id === roomState.hostId && <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-1 rounded-md font-bold">מארח</span>}
+              <span className="font-black text-black text-xl">{player.name}</span>
+              {player.id === roomState.hostId && <span className="text-sm bg-white text-black px-3 py-1 rounded-xl font-black border-2 border-black">מארח</span>}
             </div>
           ))}
         </div>
@@ -531,12 +546,13 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
           <button 
             onClick={startGame}
             disabled={playersList.length < 2}
-            className="bg-indigo-600 text-white px-12 py-4 rounded-2xl font-black text-2xl hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-[#6ee7b7] text-black px-12 py-5 rounded-2xl font-black text-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] disabled:opacity-50 disabled:hover:translate-y-0 disabled:hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] transition-all relative overflow-hidden group"
           >
+            <div className="absolute top-2 left-2 w-1/3 h-4 bg-white/40 rounded-full rotate-[-15deg]"></div>
             התחל משחק! 🚀
           </button>
         ) : (
-          <div className="text-xl font-bold text-slate-500 animate-pulse">
+          <div className="text-2xl font-black text-black bg-white/70 px-8 py-4 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] animate-pulse">
             מחכים שהמארח יתחיל את המשחק...
           </div>
         )}
@@ -546,34 +562,33 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
 
   // --- RENDER PLAYING / RESULTS ---
   return (
-    <div className={`h-[100dvh] ${roomState.status === 'playing' && timeLeft <= 10 ? 'bg-rose-100 transition-colors duration-500' : 'bg-slate-50'} p-2 md:p-8 flex flex-col overflow-hidden`} dir="rtl">
+    <div className={`min-h-screen ${roomState.status === 'playing' && timeLeft <= 10 ? 'bg-[#fca5a5] transition-colors duration-500' : 'bg-[#aadef0]'} p-4 md:p-8 flex flex-col`} dir="rtl">
       {/* Header */}
-      <div className="flex items-center justify-between bg-white p-2 md:p-4 rounded-2xl shadow-sm border border-slate-100 mb-2 md:mb-4 shrink-0">
-        <button onClick={leaveRoom} className="text-slate-400 hover:text-rose-500 transition-colors">
+      <div className="flex items-center justify-between bg-white p-4 rounded-3xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] mb-4">
+        <button onClick={leaveRoom} className="text-black font-black hover:scale-105 transition-transform bg-white px-3 py-2 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
           <i className="fa-solid fa-right-from-bracket text-xl"></i>
         </button>
         
         <div className="flex items-center gap-6">
-          <div className="text-center">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">סיבוב</div>
-            <div className="text-xl font-black text-slate-800">{roomState.roundNumber} / {Object.keys(roomState.players).length * 2}</div>
+          <div className="text-center bg-white px-4 py-1 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">
+            <div className="text-xs font-black text-black/70 uppercase tracking-wider">סיבוב</div>
+            <div className="text-xl font-black text-black">{roomState.roundNumber} / {Object.keys(roomState.players).length * 3}</div>
           </div>
-          <div className="w-px h-8 bg-slate-200"></div>
-          <div className="text-center">
-            <div className="text-xs font-bold text-slate-400 uppercase tracking-wider">זמן</div>
-            <div className={`text-2xl font-black ${timeLeft <= 10 ? 'text-rose-500 animate-pulse' : 'text-slate-800'}`}>
+          <div className="text-center bg-white px-4 py-1 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] min-w-[80px]">
+            <div className="text-xs font-black text-black/70 uppercase tracking-wider">זמן</div>
+            <div className={`text-2xl font-black ${timeLeft <= 10 ? 'text-[#ef4444] animate-pulse drop-shadow-[1px_1px_0px_rgba(0,0,0,1)]' : 'text-black'}`}>
               {roomState.status === 'playing' ? timeLeft : '--'}
             </div>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex flex-wrap items-center gap-2 justify-end">
           {playersList.map(p => (
-            <div key={p.id} className="relative group shrink-0">
-              <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg shadow-sm ${p.color} ${p.id === roomState.currentDrawerId ? 'ring-4 ring-indigo-400 ring-offset-2' : ''}`}>
+            <div key={p.id} className="relative group">
+              <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] ${p.color} ${p.id === roomState.currentDrawerId ? 'ring-4 ring-[#fde68a] ring-offset-2 scale-110' : ''}`}>
                 {p.avatar}
               </div>
-              <div className="absolute -bottom-2 -left-2 bg-slate-800 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">
+              <div className="absolute -bottom-2 -left-2 bg-white text-black text-xs font-black px-2 py-0.5 rounded-xl border-2 border-black shadow-[1px_1px_0px_0px_rgba(0,0,0,0.8)]">
                 {p.score}
               </div>
             </div>
@@ -582,19 +597,20 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
       </div>
 
       {/* Main Game Area */}
-      <div className="flex-1 flex flex-col md:flex-row gap-2 md:gap-4 min-h-0 overflow-hidden">
+      <div className="flex-1 flex flex-col md:flex-row gap-4 min-h-0">
         {/* Canvas Section */}
-        <div className="flex-1 bg-white rounded-2xl md:rounded-3xl shadow-sm border border-slate-100 flex flex-col overflow-hidden relative min-h-0">
+        <div className="flex-1 bg-white rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] flex flex-col overflow-hidden relative">
           
           {/* Top Bar of Canvas */}
-          <div className="p-2 md:p-4 bg-slate-50 border-b border-slate-100 flex justify-between items-center shrink-0">
-            <div className="font-bold text-slate-700 flex items-center gap-2">
-              <span className="text-2xl">{roomState.players[roomState.currentDrawerId]?.avatar}</span>
-              {roomState.players[roomState.currentDrawerId]?.name} מצייר/ת...
+          <div className="p-4 bg-[#fde68a] border-b-4 border-black flex justify-between items-center relative overflow-hidden">
+            <div className="absolute top-2 left-2 w-1/4 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+            <div className="font-black text-black flex items-center gap-2 text-lg z-10">
+              <span className="text-3xl bg-white rounded-xl border-2 border-black p-1 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)]">{roomState.players[roomState.currentDrawerId]?.avatar}</span>
+              <span className="bg-white/70 px-3 py-1 rounded-xl border-2 border-black">{roomState.players[roomState.currentDrawerId]?.name} מצייר/ת...</span>
             </div>
             
             {roomState.status === 'playing' && (
-              <div className="text-2xl font-black tracking-widest text-indigo-600 bg-indigo-50 px-6 py-2 rounded-xl">
+              <div className="text-2xl font-black tracking-widest text-black bg-white px-6 py-2 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] z-10">
                 {isDrawer ? roomState.currentWord : roomState.currentWord.replace(/./g, '_ ')}
               </div>
             )}
@@ -604,10 +620,10 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
           <div className="flex-1 relative bg-white touch-none">
             {roomState.status === 'results' && (
               <div className="absolute inset-0 z-10 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center animate-in fade-in duration-300">
-                <div className="text-2xl font-bold text-slate-500 mb-2">המילה הייתה:</div>
-                <div className="text-6xl font-black text-indigo-600 mb-8">{roomState.currentWord}</div>
+                <div className="text-3xl font-black text-black mb-2 drop-shadow-[1px_1px_0px_rgba(255,255,255,1)]">המילה הייתה:</div>
+                <div className="text-7xl font-black text-[#93c5fd] mb-8 drop-shadow-[4px_4px_0px_rgba(0,0,0,1)]">{roomState.currentWord}</div>
                 {roomState.currentDrawerId === '' && (
-                  <div className="text-3xl font-black text-slate-800 bg-amber-100 px-8 py-4 rounded-3xl">
+                  <div className="text-4xl font-black text-black bg-[#fde68a] px-10 py-6 rounded-3xl border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] animate-bounce">
                     המשחק נגמר! המנצח: {playersList[0].name} 🏆
                   </div>
                 )}
@@ -631,33 +647,36 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
 
           {/* Drawing Tools (Only for Drawer) */}
           {isDrawer && roomState.status === 'playing' && (
-            <div className="p-2 md:p-4 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 md:gap-4 shrink-0">
-              <div className="flex gap-2 flex-wrap">
+            <div className="p-4 bg-[#aadef0] border-t-4 border-black flex flex-wrap items-center justify-between gap-4 relative overflow-hidden">
+              <div className="absolute top-2 left-2 w-1/4 h-3 bg-white/40 rounded-full rotate-[-15deg]"></div>
+              <div className="flex gap-2 flex-wrap z-10">
                 {['#0f172a', '#ef4444', '#3b82f6', '#22c55e', '#eab308', '#ffffff'].map(color => (
                   <button
                     key={color}
                     onClick={() => setDrawColor(color)}
-                    className={`w-10 h-10 rounded-full shadow-sm border-2 transition-transform hover:scale-110 ${drawColor === color ? 'border-indigo-500 scale-110' : 'border-transparent'}`}
+                    className={`w-12 h-12 rounded-full border-4 transition-transform hover:scale-110 shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] ${drawColor === color ? 'border-white scale-110 ring-4 ring-black' : 'border-black'}`}
                     style={{ backgroundColor: color }}
                   >
-                    {color === '#ffffff' && <i className="fa-solid fa-eraser text-slate-400"></i>}
+                    {color === '#ffffff' && <i className="fa-solid fa-eraser text-black text-xl"></i>}
                   </button>
                 ))}
               </div>
               
-              <div className="flex items-center gap-4 flex-wrap w-full md:w-auto justify-between md:justify-end">
-                <input 
-                  type="range" 
-                  min="2" max="20" 
-                  value={drawWidth} 
-                  onChange={(e) => setDrawWidth(Number(e.target.value))}
-                  className="w-24 accent-indigo-500"
-                />
+              <div className="flex items-center gap-4 flex-wrap w-full md:w-auto justify-between md:justify-end z-10">
+                <div className="bg-white px-4 py-2 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex items-center">
+                  <input 
+                    type="range" 
+                    min="2" max="20" 
+                    value={drawWidth} 
+                    onChange={(e) => setDrawWidth(Number(e.target.value))}
+                    className="w-24 accent-black"
+                  />
+                </div>
                 <div className="flex gap-2">
-                  <button onClick={clearCanvas} className="bg-slate-200 text-slate-600 px-4 py-2 rounded-xl font-bold hover:bg-slate-300 transition-colors">
+                  <button onClick={clearCanvas} className="bg-white text-black px-6 py-3 rounded-2xl font-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all">
                     נקה
                   </button>
-                  <button onClick={finishRound} className="bg-rose-500 text-white px-4 py-2 rounded-xl font-bold hover:bg-rose-600 transition-colors shadow-sm shadow-rose-200">
+                  <button onClick={finishRound} className="bg-[#fca5a5] text-black px-6 py-3 rounded-2xl font-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all">
                     סיים סיבוב
                   </button>
                 </div>
@@ -667,38 +686,41 @@ export default function DrawAndGuessGame({ t, onBack, currentUser }: DrawAndGues
         </div>
 
         {/* Chat / Guesses Section */}
-        <div className="w-full md:w-80 bg-white rounded-2xl md:rounded-3xl shadow-sm border border-slate-100 flex flex-col h-[35%] md:h-auto shrink-0 md:shrink">
-          <div className="p-2 md:p-4 border-b border-slate-100 font-black text-slate-800 shrink-0">
-            ניחושים
+        <div className="w-full md:w-80 bg-white rounded-[3rem] border-[5px] border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,0.8)] flex flex-col h-40 md:h-auto overflow-hidden relative">
+          <div className="p-4 border-b-4 border-black font-black text-black bg-[#93c5fd] text-xl relative overflow-hidden">
+            <div className="absolute top-2 left-2 w-1/3 h-2 bg-white/40 rounded-full rotate-[-15deg]"></div>
+            <span className="relative z-10">ניחושים</span>
           </div>
           
-          <div className="flex-1 overflow-y-auto p-2 md:p-4 flex flex-col gap-2 min-h-0">
+          <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3 bg-white">
             {Object.values(roomState.chat || {}).map((msg: any, i) => (
-              <div key={i} className={`px-3 py-2 rounded-xl text-sm ${msg.isCorrect ? 'bg-emerald-100 text-emerald-800 font-bold' : 'bg-slate-50 text-slate-700'}`}>
-                <span className="font-bold opacity-70 ml-2">{msg.userName}:</span>
+              <div key={i} className={`px-4 py-2 rounded-2xl text-sm font-bold border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] ${msg.isCorrect ? 'bg-[#6ee7b7] text-black' : 'bg-white text-black'}`}>
+                <span className="font-black bg-white/50 px-2 rounded-lg border border-black/20 ml-2">{msg.userName}:</span>
                 {msg.text}
               </div>
             ))}
           </div>
 
           {!isDrawer && roomState.status === 'playing' && !roomState.correctGuessers?.[currentUser.id] && (
-            <form onSubmit={submitGuess} className="p-2 md:p-3 border-t border-slate-100 flex gap-2 shrink-0">
+            <form onSubmit={submitGuess} className="p-4 border-t-4 border-black bg-[#fde68a] flex gap-2 relative overflow-hidden">
+              <div className="absolute top-2 left-2 w-1/4 h-2 bg-white/40 rounded-full rotate-[-15deg]"></div>
               <input
                 type="text"
                 value={guessInput}
                 onChange={(e) => setGuessInput(e.target.value)}
                 placeholder="הקלד ניחוש..."
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 md:px-4 md:py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className="flex-1 bg-white border-4 border-black rounded-2xl px-4 py-2 focus:outline-none focus:ring-4 focus:ring-black/20 font-bold text-black z-10"
               />
-              <button type="submit" className="bg-indigo-600 text-white w-10 h-10 rounded-xl flex items-center justify-center hover:bg-indigo-700 transition-colors shrink-0">
-                <i className="fa-solid fa-paper-plane"></i>
+              <button type="submit" className="bg-[#6ee7b7] text-black w-12 h-12 rounded-2xl border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,0.8)] flex items-center justify-center hover:-translate-y-1 hover:shadow-[2px_2px_0px_0px_rgba(0,0,0,0.8)] transition-all z-10">
+                <i className="fa-solid fa-paper-plane text-xl"></i>
               </button>
             </form>
           )}
           
           {roomState.correctGuessers?.[currentUser.id] && (
-            <div className="p-2 md:p-4 border-t border-slate-100 bg-emerald-50 text-emerald-600 font-bold text-center shrink-0">
-              ניחשת נכון! ✅
+            <div className="p-4 border-t-4 border-black bg-[#6ee7b7] text-black font-black text-center text-xl relative overflow-hidden">
+              <div className="absolute top-2 left-2 w-1/4 h-2 bg-white/40 rounded-full rotate-[-15deg]"></div>
+              <span className="relative z-10">ניחשת נכון! ✅</span>
             </div>
           )}
         </div>

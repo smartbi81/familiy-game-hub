@@ -169,7 +169,7 @@ export default function EretzIrGame({ t, onBack, currentUser }: EretzIrGameProps
           avatar: currentUser.avatar,
           color: currentUser.color,
           score: 0,
-          isReady: false,
+          isReady: true,
           hasFinished: false
         }
       },
@@ -191,6 +191,12 @@ export default function EretzIrGame({ t, onBack, currentUser }: EretzIrGameProps
 
   const joinRoom = async (id: string) => {
     try {
+      const roomRef = ref(db, `eretzIr/rooms/${id}`);
+      const snapshot = await get(roomRef);
+      const room = snapshot.val();
+      
+      if (!room || room.status !== 'lobby') return;
+
       // Remove user from any other rooms they might be in
       activeRooms.forEach(async (r) => {
         if (r.id !== id && r.players?.[currentUser.id]) {

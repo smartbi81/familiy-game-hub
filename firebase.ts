@@ -1,6 +1,7 @@
 
 import { initializeApp } from "firebase/app";
-import { getDatabase, ref, onValue, set, update, get, remove, push } from "firebase/database";
+import { getDatabase, ref, onValue, set, update, get, remove, push, runTransaction } from "firebase/database";
+import { getAuth, signInAnonymously } from "firebase/auth";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBqU8iK-ywrxeRgZmVfdH65S4etSvQYCSA",
@@ -15,4 +16,14 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 export const db = getDatabase(app);
-export { ref, onValue, set, update, get, remove, push };
+export const auth = getAuth(app);
+
+signInAnonymously(auth)
+  .then(() => {
+    console.log("user signed in");
+  })
+  .catch((error) => {
+    console.error(error);
+  });
+
+export { ref, onValue, set, update, get, remove, push, runTransaction };
