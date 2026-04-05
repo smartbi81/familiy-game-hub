@@ -4,7 +4,7 @@ import { getDatabase, ref, onValue, set, update, get, remove, push, runTransacti
 import { getAuth, signInAnonymously } from "firebase/auth";
 
 const firebaseConfig = {
-  apiKey: "AIzaSyBqU8iK-ywrxeRgZmVfdH65S4etSvQYCSA",
+  apiKey: "AIzaSyAtv1QVJnp78d_oVIkHdMTtsESBDzuhCFY",
   authDomain: "family-game-hub.firebaseapp.com",
   projectId: "family-game-hub",
   storageBucket: "family-game-hub.firebasestorage.app",
