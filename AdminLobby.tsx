@@ -18,6 +18,7 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
   const [airHockeyRooms, setAirHockeyRooms] = useState<any[]>([]);
   const [tugOfWarRooms, setTugOfWarRooms] = useState<any[]>([]);
   const [checkersRooms, setCheckersRooms] = useState<any[]>([]);
+  const [pingPongRooms, setPingPongRooms] = useState<any[]>([]);
 
   useEffect(() => {
     const unsubTrivia = onValue(ref(db, 'trivia/rooms'), snap => {
@@ -65,6 +66,11 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
       setCheckersRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
     });
 
+    const unsubPingPong = onValue(ref(db, 'pingPong/rooms'), snap => {
+      const data = snap.val();
+      setPingPongRooms(data ? Object.entries(data).map(([id, room]: [string, any]) => ({ ...room, id })) : []);
+    });
+
     return () => {
       unsubTrivia();
       unsubMemory();
@@ -75,6 +81,7 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
       unsubAirHockey();
       unsubTugOfWar();
       unsubCheckers();
+      unsubPingPong();
     };
   }, [currentUser]);
 
@@ -124,7 +131,7 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
     );
   };
 
-  const totalRooms = triviaRooms.length + memoryRooms.length + eretzIrRooms.length + drawAndGuessRooms.length + tictactoeRooms.length + reactionRooms.length + airHockeyRooms.length + tugOfWarRooms.length + checkersRooms.length;
+  const totalRooms = triviaRooms.length + memoryRooms.length + eretzIrRooms.length + drawAndGuessRooms.length + tictactoeRooms.length + reactionRooms.length + airHockeyRooms.length + tugOfWarRooms.length + checkersRooms.length + pingPongRooms.length;
 
   return (
     <div className="min-h-screen bg-[#aadef0] p-4 md:p-8 text-right flex flex-col" dir="rtl">
@@ -157,6 +164,7 @@ export default function AdminLobby({ onBack, onJoinRoom, currentUser }: AdminLob
             {renderRoomList('הוקי אוויר', '🏒', airHockeyRooms, 'airHockey')}
             {renderRoomList('משיכת חבל', '🪢', tugOfWarRooms, 'tugOfWar')}
             {renderRoomList('דמקה', '🏁', checkersRooms, 'checkers')}
+            {renderRoomList('פינג פונג', '🏓', pingPongRooms, 'pingPong')}
           </>
         )}
       </main>

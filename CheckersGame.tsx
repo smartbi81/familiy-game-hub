@@ -511,21 +511,24 @@ export default function CheckersGame({ currentUser, onBack }: CheckersGameProps)
         <div className="flex items-center gap-6">
           <div className={`flex items-center gap-3 px-4 py-2 rounded-2xl transition-all ${activeGameState.currentTurn === 'p1' ? 'bg-slate-700 ring-2 ring-white' : 'opacity-50'}`}>
             <span className="font-bold text-white">{activeGameState.p1Name}</span>
-            <div className={`w-8 h-8 rounded-full ${activeGameState.p1Color} border-2 border-white`}></div>
+            <div className={`w-8 h-8 rounded-full bg-[#DC143C] border-2 border-white shadow-sm`}></div>
           </div>
           
           <span className="text-slate-500 font-black">VS</span>
           
           <div className={`flex items-center gap-3 px-4 py-2 rounded-2xl transition-all ${activeGameState.currentTurn === 'p2' ? 'bg-slate-700 ring-2 ring-white' : 'opacity-50'}`}>
-            <div className={`w-8 h-8 rounded-full ${activeGameState.p2Color} border-2 border-white`}></div>
+            <div className={`w-8 h-8 rounded-full bg-[#2F4F4F] border-2 border-white shadow-sm`}></div>
             <span className="font-bold text-white">{activeGameState.p2Name}</span>
           </div>
         </div>
       </div>
 
       {/* Board */}
-      <div className="w-full max-w-md aspect-square bg-amber-900 p-2 rounded-xl shadow-2xl">
-        <div className="w-full h-full grid grid-cols-8 grid-rows-8 border-4 border-amber-950 rounded-lg overflow-hidden">
+      <div className="w-full max-w-md aspect-square bg-[#5C3A21] p-2 rounded-xl shadow-2xl">
+        <div 
+          className="w-full h-full grid grid-cols-8 border-4 border-[#3A2415] rounded-lg overflow-hidden"
+          style={{ gridTemplateRows: 'repeat(8, minmax(0, 1fr))' }}
+        >
           {activeGameState.board.map((row, r) => (
             row.map((piece, c) => {
               const isDark = (r + c) % 2 === 1;
@@ -538,7 +541,7 @@ export default function CheckersGame({ currentUser, onBack }: CheckersGameProps)
                   onClick={() => handleSquareClick(r, c)}
                   className={`
                     relative flex items-center justify-center
-                    ${isDark ? 'bg-amber-800' : 'bg-amber-200'}
+                    ${isDark ? 'bg-[#8B5A2B]' : 'bg-[#DEB887]'}
                     ${isSelected ? 'ring-inset ring-4 ring-yellow-400' : ''}
                     ${isValidMove ? 'cursor-pointer' : ''}
                   `}
@@ -551,15 +554,15 @@ export default function CheckersGame({ currentUser, onBack }: CheckersGameProps)
                   {/* Piece */}
                   {piece && (
                     <div className={`
-                      w-[80%] h-[80%] rounded-full shadow-lg flex items-center justify-center
-                      ${piece.player === 'p1' ? activeGameState.p1Color : activeGameState.p2Color}
-                      border-4 ${piece.player === 'p1' ? 'border-red-700' : 'border-slate-900'}
+                      w-[80%] h-[80%] rounded-full shadow-[0_4px_4px_rgba(0,0,0,0.4)] flex items-center justify-center
+                      ${piece.player === 'p1' ? 'bg-[#DC143C]' : 'bg-[#2F4F4F]'}
+                      border-[3px] ${piece.player === 'p1' ? 'border-[#8B0000]' : 'border-[#1A2E2E]'}
                       ${piece.player === myPlayerType ? 'cursor-pointer hover:scale-105' : ''}
                       transition-transform z-20
                     `}>
                       {/* Inner styling for piece */}
-                      <div className="w-[70%] h-[70%] rounded-full border-2 border-white/20 flex items-center justify-center">
-                        {piece.isKing && <span className="text-white/80 text-sm md:text-base">👑</span>}
+                      <div className="w-[70%] h-[70%] rounded-full border-2 border-white/10 flex items-center justify-center shadow-[inset_0_2px_4px_rgba(255,255,255,0.2)]">
+                        {piece.isKing && <span className="text-white/90 text-sm md:text-base drop-shadow-md">👑</span>}
                       </div>
                     </div>
                   )}

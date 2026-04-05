@@ -15,6 +15,7 @@ import ReactionGame from './ReactionGame';
 import AirHockeyGame from './AirHockeyGame';
 import TugOfWarGame from './TugOfWarGame';
 import CheckersGame from './CheckersGame';
+import PingPongGame from './PingPongGame';
 import Leaderboard from './Leaderboard';
 import AdminLobby from './AdminLobby';
 import { db, ref, onValue, set, update, auth } from './firebase';
@@ -385,6 +386,7 @@ export default function App() {
           {activeGameId === 'air-hockey' && <AirHockeyGame t={t} onBack={handleBackToGames} currentUser={currentUser} />}
           {activeGameId === 'tug-of-war' && <TugOfWarGame t={t} onBack={handleBackToGames} currentUser={currentUser} />}
           {activeGameId === 'checkers' && <CheckersGame currentUser={currentUser} onBack={handleBackToGames} />}
+          {activeGameId === 'ping-pong' && <PingPongGame t={t} onBack={handleBackToGames} currentUser={currentUser} />}
         </motion.div>
       );
     }

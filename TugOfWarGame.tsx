@@ -207,8 +207,8 @@ export default function TugOfWarGame({ t, onBack, currentUser }: TugOfWarGamePro
     const roomRef = ref(db, `tugOfWar/rooms/${roomId}`);
     
     if (isHost) {
-      const newTaps = roomState.p1Taps + 1;
-      const ropePos = (roomState.p2Taps - newTaps) * PULL_STEP;
+      const newTaps = (roomState.p1Taps || 0) + 1;
+      const ropePos = ((roomState.p2Taps || 0) - newTaps) * PULL_STEP;
       const updates: any = { p1Taps: newTaps };
       if (ropePos <= -MAX_PULL) {
         updates.winner = 'p1';
@@ -216,8 +216,8 @@ export default function TugOfWarGame({ t, onBack, currentUser }: TugOfWarGamePro
       }
       update(roomRef, updates);
     } else {
-      const newTaps = roomState.p2Taps + 1;
-      const ropePos = (newTaps - roomState.p1Taps) * PULL_STEP;
+      const newTaps = (roomState.p2Taps || 0) + 1;
+      const ropePos = (newTaps - (roomState.p1Taps || 0)) * PULL_STEP;
       const updates: any = { p2Taps: newTaps };
       if (ropePos >= MAX_PULL) {
         updates.winner = 'p2';
@@ -258,7 +258,8 @@ export default function TugOfWarGame({ t, onBack, currentUser }: TugOfWarGamePro
   const renderRope = (pos: number, isVertical: boolean = true) => {
     // pos goes from -100 to 100.
     // If vertical, -100 means UP (P1 wins), 100 means DOWN (P2 wins).
-    const percent = (pos / MAX_PULL) * 50; // -50% to 50%
+    const safePos = typeof pos === 'number' && !isNaN(pos) ? pos : 0;
+    const percent = (safePos / MAX_PULL) * 50; // -50% to 50%
     
     return (
       <div className="absolute inset-0 pointer-events-none flex items-center justify-center overflow-hidden">
@@ -542,7 +543,7 @@ export default function TugOfWarGame({ t, onBack, currentUser }: TugOfWarGamePro
               </button>
 
               {/* Rope */}
-              {renderRope((roomState.p2Taps - roomState.p1Taps) * PULL_STEP, true)}
+              {renderRope(((roomState.p2Taps || 0) - (roomState.p1Taps || 0)) * PULL_STEP, true)}
 
               {/* Winner Overlay */}
               {roomState.winner && (
